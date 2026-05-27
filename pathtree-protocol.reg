@@ -1,0 +1,36 @@
+Windows Registry Editor Version 5.00
+
+; ─────────────────────────────────────────────────────────────────────────────
+; PathTree Protocol Handler
+; Регистрирует протокол pathtree:// в Windows
+; 
+; Использование:
+;   1. Скомпилируйте агент: go build -o pathtree-agent.exe main.go
+;   2. Положите pathtree-agent.exe в C:\PathTree\
+;   3. Дважды кликните по этому .reg файлу и нажмите "Да"
+;
+; После этого ссылки вида pathtree://?path=\\SERVER\Папка
+; будут автоматически открывать нужное место в PathTree через браузер.
+; ─────────────────────────────────────────────────────────────────────────────
+
+[HKEY_CLASSES_ROOT\pathtree]
+@="PathTree Protocol"
+"URL Protocol"=""
+
+[HKEY_CLASSES_ROOT\pathtree\DefaultIcon]
+@="C:\\PathTree\\pathtree-agent.exe,0"
+
+[HKEY_CLASSES_ROOT\pathtree\shell]
+
+[HKEY_CLASSES_ROOT\pathtree\shell\open]
+
+[HKEY_CLASSES_ROOT\pathtree\shell\open\command]
+@="\"C:\\PathTree\\pathtree-agent.exe\" \"%1\""
+
+; ─────────────────────────────────────────────────────────────────────────────
+; Автозапуск агента при входе в систему (для текущего пользователя)
+; Агент запустится в фоне и будет слушать на 127.0.0.1:47842
+; ─────────────────────────────────────────────────────────────────────────────
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run]
+"PathTreeAgent"="\"C:\\PathTree\\pathtree-agent.exe\""
