@@ -140,16 +140,7 @@ func handlePing(cfg *Config) http.HandlerFunc {
 	}
 }
 
-func main() {
-	cfg, src, forcePick, noPick, err := loadConfig()
-	if err != nil {
-		log.Fatalf("Конфигурация: %v", err)
-	}
-
-	if err := resolveRoot(cfg, src, forcePick, noPick); err != nil {
-		log.Fatalf("Root: %v", err)
-	}
-
+func runServer(cfg *Config) error {
 	addr := cfg.Bind + ":" + cfg.Port
 	mux := http.NewServeMux()
 	mux.HandleFunc("/scan", handleScan(cfg))
@@ -165,7 +156,63 @@ func main() {
 	log.Printf("  GET http://%s/share?path=...", addr)
 	log.Printf("Режим READ-ONLY")
 
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	return http.ListenAndServe(addr, mux)
+}
+
+func main() {
+	cfg, src, forcePick, noPick, noRegisterProtocol, noAutostart, err := loadConfig()
+	if err != nil {
+		log.Fatalf("Конфигурация: %v", err)
+	}
+
+	protocolArg := extractProtocolArg(os.Args[1:])
+	protocolMode := protocolArg != ""
+
+	if exe, err := os.Executable(); err == nil {
+		ensureOSIntegration(exe, noRegisterProtocol, noAutostart)
+	}
+
+	if protocolMode {
+		forcePick = false
+		noPick = true
+	}
+
+	if protocolMode && cfg.Root != "" {
+		if err := validateRoot(cfg); err != nil {
+			log.Fatalf("Root: %v", err)
+		}
+	} else if !protocolMode {
+		if err := resolveRoot(cfg, src, forcePick, noPick); err != nil {
+			log.Fatalf("Root: %v", err)
+		}
+	}
+
+	if protocolMode {
+		openPath, err := parsePathtreePath(protocolArg)
+		if err != nil {
+			log.Fatalf("Ссылка pathtree://: %v", err)
+		}
+
+		if isAgentRunning(cfg) {
+			if err := requestOpenHTTP(cfg, openPath); err != nil {
+				log.Fatalf("Открытие: %v", err)
+			}
+			log.Printf("Открыто через работающий агент: %s", openPath)
+			return
+		}
+
+		if err := openAllowedPath(cfg, openPath); err != nil {
+			log.Fatalf("Открытие: %v", err)
+		}
+		log.Printf("Открыто в проводнике: %s", openPath)
+	}
+
+	if !protocolMode && isAgentRunning(cfg) {
+		log.Printf("Агент уже запущен на %s:%s", cfg.Bind, cfg.Port)
+		return
+	}
+
+	if err := runServer(cfg); err != nil {
 		log.Fatalf("Ошибка запуска: %v", err)
 	}
 }

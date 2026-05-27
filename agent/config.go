@@ -11,7 +11,7 @@ import (
 )
 
 const agentName = "VEAPathTree"
-const agentVersion = "1.2"
+const agentVersion = "1.4"
 
 type Config struct {
 	Bind string `json:"bind"`
@@ -32,7 +32,7 @@ func (c *Config) applyDefaults() {
 	}
 }
 
-func loadConfig() (*Config, *configSource, bool, bool, error) {
+func loadConfig() (*Config, *configSource, bool, bool, bool, bool, error) {
 	cfg := &Config{}
 	src := &configSource{}
 	configFlag := flag.String("config", "", "путь к pathtree-agent.json")
@@ -41,6 +41,8 @@ func loadConfig() (*Config, *configSource, bool, bool, error) {
 	bindFlag := flag.String("bind", "", "адрес привязки (по умолчанию 127.0.0.1)")
 	pickFlag := flag.Bool("pick", false, "всегда показывать диалог выбора корневой папки")
 	noPickFlag := flag.Bool("no-pick", false, "не показывать диалог — root обязателен в конфиге или через -root")
+	noRegisterProtocolFlag := flag.Bool("no-register-protocol", false, "не регистрировать pathtree:// в реестре (Windows)")
+	noAutostartFlag := flag.Bool("no-autostart", false, "не добавлять агент в автозагрузку (Windows)")
 	flag.Parse()
 
 	if *configFlag != "" {
@@ -57,7 +59,7 @@ func loadConfig() (*Config, *configSource, bool, bool, error) {
 			continue
 		}
 		if err := json.Unmarshal(data, cfg); err != nil {
-			return nil, nil, false, false, fmt.Errorf("ошибка чтения %s: %w", path, err)
+			return nil, nil, false, false, false, false, fmt.Errorf("ошибка чтения %s: %w", path, err)
 		}
 		src.path = path
 		break
@@ -84,7 +86,7 @@ func loadConfig() (*Config, *configSource, bool, bool, error) {
 	}
 
 	cfg.applyDefaults()
-	return cfg, src, *pickFlag, *noPickFlag, nil
+	return cfg, src, *pickFlag, *noPickFlag, *noRegisterProtocolFlag, *noAutostartFlag, nil
 }
 
 func resolveRoot(cfg *Config, src *configSource, forcePick, noPick bool) error {
