@@ -78,7 +78,7 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .tree-header{display:flex;justify-content:space-between;align-items:center;padding:11px 17px;border-bottom:1px solid var(--border);background:var(--surface2);}
 .tree-title{font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted);}
 .tree-stats{font-size:11px;color:var(--text-muted);}
-.tree-body{padding:6px 0;max-height:60vh;overflow-y:auto;}
+.tree-body{padding:2px 0;max-height:65vh;overflow-y:auto;}
 .tree-body::-webkit-scrollbar{width:6px;}
 .tree-body::-webkit-scrollbar-track{background:transparent;}
 .tree-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
@@ -88,21 +88,23 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 
 /* Tree nodes */
 .tree-node{display:flex;align-items:center;}
+.search-result-row .node-content{padding-left:10px;width:100%;}
+.search-result-path{font-size:11px;word-break:break-all;line-height:1.35;}
 .node-indent{display:flex;align-items:stretch;flex-shrink:0;}
-.indent-line{width:20px;display:flex;justify-content:center;position:relative;}
+.indent-line{width:14px;display:flex;justify-content:center;position:relative;}
 .indent-line::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--border);transform:translateX(-50%);}
-.node-content{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 4px;border-radius:6px;cursor:pointer;flex:1;transition:background .12s;min-width:0;}
+.node-content{display:flex;align-items:center;gap:5px;padding:1px 6px 1px 2px;border-radius:4px;cursor:pointer;flex:1;transition:background .12s;min-width:0;}
 .node-content:hover{background:var(--surface2);}
 .node-content.selected{background:var(--accent)15;}
-.node-toggle{width:16px;height:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text-muted);font-size:10px;transition:transform .15s;}
+.node-toggle{width:14px;height:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text-muted);font-size:9px;transition:transform .15s;}
 .node-toggle.open{transform:rotate(90deg);}
 .node-toggle.leaf{opacity:0;pointer-events:none;}
-.node-icon{font-size:15px;flex-shrink:0;}
-.node-name{font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.node-icon{font-size:13px;flex-shrink:0;line-height:1;}
+.node-name{font-size:12px;line-height:1.35;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .node-name.folder{color:var(--folder);}
 .node-name.file-node{color:var(--text-dim);}
 .node-name mark{background:var(--accent2)44;color:var(--accent2);border-radius:2px;padding:0 1px;}
-.node-count{margin-left:auto;font-size:10px;color:var(--text-muted);background:var(--surface2);border-radius:10px;padding:1px 7px;flex-shrink:0;}
+.node-count{margin-left:auto;font-size:9px;color:var(--text-muted);background:var(--surface2);border-radius:8px;padding:0 5px;flex-shrink:0;}
 .placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:56px 24px;color:var(--text-muted);text-align:center;}
 .placeholder-icon{font-size:44px;opacity:.4;}
 .placeholder-title{font-size:14px;color:var(--text-dim);font-weight:500;}
@@ -460,6 +462,28 @@ function gSyncActivePath() {
   if (gNavStack.length) setActivePath(gNavStack[gNavStack.length - 1].path);
   else if (gTreeRoot) setActivePath(gTreeRoot.path || gTreeRoot.name);
 }
+
+// Выбор папки: на том же уровне заменяет предка в стеке, не добавляет
+function gNavigateToNode(n, expand) {
+  const d = n.depth;
+
+  while (gNavStack.length > d) {
+    gExpandedSet.delete(gNavStack.pop().path);
+  }
+
+  if (gNavStack.length > 0 && gNavStack[gNavStack.length - 1].depth === d) {
+    gExpandedSet.delete(gNavStack.pop().path);
+  }
+
+  if (expand) gExpandedSet.add(n.path);
+  else if (gExpandedSet.has(n.path)) { /* keep expanded if was */ }
+
+  gNavStack.push({ path: n.path, label: n.label, depth: d });
+  setActivePath(n.path);
+  gLayout();
+  gDraw();
+  gUpdateNavUI();
+}
 function navigateTo(path) { document.getElementById('pathInput').value = path; loadPath(path); }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -473,8 +497,44 @@ function renderTree(data, searchTerm) {
   const body = document.getElementById('treeBody');
   if (!data) { body.innerHTML = '<div class="placeholder"><div class="placeholder-icon">🌲</div><div class="placeholder-title">Дерево пустое</div></div>'; return; }
   nodeRegistry.length = 0;
-  const html = renderNode(data, 0, searchTerm);
+  const term = (searchTerm || '').trim();
+  if (term) {
+    renderSearchResults(data, term);
+    return;
+  }
+  const html = renderNode(data, 0, '');
   body.innerHTML = html || '<div class="placeholder"><div class="placeholder-title">Ничего не найдено</div></div>';
+}
+
+function collectSearchMatches(node, term, out) {
+  if (!node) return;
+  const t = term.toLowerCase();
+  const path = node.path || node.name;
+  if (node.name.toLowerCase().includes(t) || path.toLowerCase().includes(t)) out.push(node);
+  (node.children || []).forEach(c => collectSearchMatches(c, term, out));
+}
+
+function renderSearchResults(data, term) {
+  const body = document.getElementById('treeBody');
+  const matches = [];
+  collectSearchMatches(data, term, matches);
+  matches.sort((a, b) => (a.path || a.name).localeCompare(b.path || b.name, undefined, { sensitivity: 'base' }));
+  if (!matches.length) {
+    body.innerHTML = '<div class="placeholder"><div class="placeholder-title">Ничего не найдено</div></div>';
+    return;
+  }
+  let html = '';
+  for (const node of matches) {
+    const key = node.path || node.name;
+    const isSelected = selectedPath === key;
+    const icon = node.type === 'folder' ? '📁' : getFileIcon(node.name);
+    const nameClass = node.type === 'folder' ? 'folder' : 'file-node';
+    const displayPath = highlightMatch(node.path || node.name, term);
+    const idx = nodeRegistry.length;
+    nodeRegistry.push({ key, path: node.path || '' });
+    html += `<div class="tree-node search-result-row"><div class="node-content${isSelected ? ' selected' : ''}" data-select="${idx}" onclick="handleSelect(this)"><span class="node-icon">${icon}</span><span class="node-name ${nameClass} search-result-path">${displayPath}</span></div></div>`;
+  }
+  body.innerHTML = html;
 }
 
 function renderNode(node, depth, searchTerm) {
@@ -512,13 +572,29 @@ function handleSelect(el) {
   const { key, path } = nodeRegistry[+el.dataset.select];
   selectedPath = key;
   if (path) setActivePath(path);
+  const term = document.getElementById('searchBox').value.trim();
+  if (term) {
+    renderTree(treeData, term);
+    return;
+  }
   if (treeExpandedSet.has(key)) treeExpandedSet.delete(key); else treeExpandedSet.add(key);
-  renderTree(treeData, document.getElementById('searchBox').value);
+  renderTree(treeData, term);
 }
 
 function expandAll()   { collectFolderKeys(treeData).forEach(k => treeExpandedSet.add(k)); renderTree(treeData, document.getElementById('searchBox').value); }
 function collapseAll() { treeExpandedSet.clear(); if(treeData) treeExpandedSet.add(treeData.path||treeData.name); renderTree(treeData, document.getElementById('searchBox').value); }
-function filterTree(term) { if (!treeData) return; if (term) expandAll(); renderTree(treeData, term); }
+function filterTree(term) {
+  if (!treeData) return;
+  renderTree(treeData, term);
+  const t = (term || '').trim();
+  if (t) {
+    const matches = [];
+    collectSearchMatches(treeData, t, matches);
+    document.getElementById('treeStats').textContent = `${matches.length} совпадений`;
+  } else {
+    updateTreeStats();
+  }
+}
 
 function collectFolderKeys(node) {
   const k = []; if (!node) return k;
@@ -601,14 +677,14 @@ function countFolders(node) {
 }
 
 // Layout: column tree — depth = column (→), siblings = vertical stack (↓)
-const G_NODE_H = 34, G_NODE_H_ROOT = 40;
-const G_NODE_PAD_X = 14, G_NODE_MIN_W = 80, G_NODE_MAX_W = 200;
-const G_NODE_RADIUS = 8;
-const G_COL_W = 272;         // fixed width per depth column
-const G_COL_PAD = 36;        // left margin
-const G_SIBLING_GAP = 22;    // vertical gap between sibling subtrees
-const G_COL_BACK_W = 24, G_COL_BACK_H = 48;
-const G_FONT_SIZE = 12, G_FONT_SIZE_ROOT = 13;
+const G_NODE_H = 28, G_NODE_H_ROOT = 32;
+const G_NODE_PAD_X = 10, G_NODE_MIN_W = 64, G_NODE_MAX_W = 176;
+const G_NODE_RADIUS = 6;
+const G_COL_W = 220;         // fixed width per depth column
+const G_COL_PAD = 24;        // left margin
+const G_SIBLING_GAP = 10;    // vertical gap between sibling subtrees
+const G_COL_BACK_W = 22, G_COL_BACK_H = 40;
+const G_FONT_SIZE = 11, G_FONT_SIZE_ROOT = 12;
 const G_ZOOM_MIN = 0.08, G_ZOOM_MAX = 4;
 
 function gRoundRect(ctx, cx, cy, w, h, r) {
@@ -634,7 +710,7 @@ function gMeasureNodes() {
   for (const n of gNodes) {
     n.fsize = n.depth === 0 ? G_FONT_SIZE_ROOT : G_FONT_SIZE;
     n.hasKids = n.childData.length > 0;
-    const chevronW = n.hasKids ? 16 : 0;
+    const chevronW = n.hasKids ? 13 : 0;
     const maxTextW = G_NODE_MAX_W - G_NODE_PAD_X * 2 - chevronW;
     gCtx.font = `500 ${n.fsize}px 'JetBrains Mono', monospace`;
     let label = n.label;
@@ -1001,24 +1077,24 @@ function gDraw() {
     gCtx.textAlign = 'left';
     gCtx.textBaseline = 'middle';
     if (n.hasKids) {
-      gCtx.font = `400 10px 'JetBrains Mono', monospace`;
+      gCtx.font = `400 9px 'JetBrains Mono', monospace`;
       gCtx.fillStyle = stroke;
       gCtx.fillText(n.expanded ? '▼' : '▶', left, n.y);
       gCtx.font = `500 ${n.fsize}px 'JetBrains Mono', monospace`;
       gCtx.fillStyle = textClr;
-      gCtx.fillText(n.displayLabel, left + 16, n.y);
+      gCtx.fillText(n.displayLabel, left + 13, n.y);
     } else {
       gCtx.fillText(n.displayLabel, left, n.y);
     }
 
     if (n.hasKids) {
       const badge = String(n.childData.length);
-      gCtx.font = `400 9px 'JetBrains Mono', monospace`;
-      const bw = gCtx.measureText(badge).width + 8;
-      const badgeCx = n.x + n.w / 2 - bw / 2 - 4;
-      const badgeCy = n.y - n.h / 2 + 11;
+      gCtx.font = `400 8px 'JetBrains Mono', monospace`;
+      const bw = gCtx.measureText(badge).width + 6;
+      const badgeCx = n.x + n.w / 2 - bw / 2 - 3;
+      const badgeCy = n.y - n.h / 2 + 9;
       gCtx.fillStyle = stroke;
-      gRoundRect(gCtx, badgeCx, badgeCy, bw, 14, 7);
+      gRoundRect(gCtx, badgeCx, badgeCy, bw, 12, 6);
       gCtx.fill();
       gCtx.fillStyle = '#ffffff';
       gCtx.textAlign = 'center';
@@ -1105,27 +1181,30 @@ gWrap.addEventListener('click', e => {
   const n=gHit(mx, my);
   if (!n) return;
   if (e.detail >= 2) { gFocusNode(n); setActivePath(n.path); return; }
-  if (!n.childData.length) { setActivePath(n.path); return; }
 
   const nodePath = n.path;
   const wasExpanded = gExpandedSet.has(nodePath);
+
+  if (!n.childData.length) {
+    gNavigateToNode(n, false);
+    return;
+  }
+
   if (wasExpanded) {
     gExpandedSet.delete(nodePath);
     gTrimStackFrom(nodePath);
-  } else {
-    gExpandedSet.add(nodePath);
-    gNavStack.push({ path: nodePath, label: n.label, depth: n.depth });
+    gLayout();
+    gDraw();
+    gUpdateNavUI();
+    setActivePath(nodePath);
+    const node = gNodes.find(x => x.path === nodePath);
+    if (node) gFocusLevel(node.depth, node.y);
+    return;
   }
 
-  gLayout();
-  gDraw();
-  gUpdateNavUI();
-  setActivePath(nodePath);
-
+  gNavigateToNode(n, true);
   const node = gNodes.find(x => x.path === nodePath);
-  if (!node) return;
-  if (!wasExpanded) gFocusLevel(node.depth + 1, node.y);
-  else gFocusLevel(node.depth, node.y);
+  if (node) gFocusLevel(node.depth + 1, node.y);
 });
 
 gWrap.addEventListener('wheel', e => {
