@@ -13,7 +13,48 @@
 
 ## Быстрый старт
 
-### 1. Сборка агента (или используйте готовые бинарники из `dist/`)
+### Распространение без готовых exe
+
+Можно отдавать пользователям пакет **без бинарников** — только конфиг в `dist/`:
+
+```
+VEAFileTree/
+├── agent/                              ← исходники (нужны для сборки)
+├── dist/
+│   ├── pathtree-agent.json             ← конфиг
+│   └── build-agent.bat                 ← сборка на Windows
+├── build-agent-windows.bat
+└── file-tree-explorer-with-graph.html
+```
+
+Папку `dist/*.exe` в репозиторий / архив не включаем — агент собирается на месте.
+
+### Windows: сборка агента на устройстве
+
+1. Установите [Go 1.21+](https://go.dev/dl/)
+2. Запустите двойным щелчком один из скриптов:
+   - `build-agent-windows.bat` (из корня VEAFileTree)
+   - `dist\build-agent.bat` (из папки dist)
+3. Появится `dist\pathtree-agent-windows-amd64.exe`
+
+```cmd
+dist\pathtree-agent-windows-amd64.exe
+```
+
+### macOS / Linux: сборка на устройстве
+
+```bash
+./build-agents.sh
+```
+
+Соберётся только нужный бинарник для вашей платформы можно так:
+
+```bash
+cd agent
+go build -o ../dist/pathtree-agent-darwin-arm64 .
+```
+
+### 1. Сборка всех платформ (для разработки)
 
 ```bash
 ./build-agents.sh
@@ -136,7 +177,8 @@ curl "http://127.0.0.1:47842/scan?path=/Users/me/Projects&depth=3"
 ```
 VEAFileTree/
 ├── file-tree-explorer-with-graph.html   # UI (дерево + граф)
-├── build-agents.sh                      # Сборка агента под все ОС
+├── build-agents.sh                      # Сборка под все ОС (macOS/Linux)
+├── build-agent-windows.bat              # Сборка на Windows
 ├── dist/                                # Готовые бинарники
 ├── agent/                               # Исходники Go-агента
 │   ├── main.go
